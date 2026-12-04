@@ -4,7 +4,9 @@ As the film *Forrest Gump* said
 
 > run, Forrest, run...
 
-![miles](miles.svg)
+![miles dark](miles-dark.svg)
+
+![miles light](miles-light.svg)
 
 ## Motivation
 

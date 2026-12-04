@@ -63,13 +63,13 @@ def tint_icon(img: np.ndarray, hex_color: str) -> np.ndarray:
 
 
 def plot_running() -> None:
-    plot_running_theme("dark", "miles.svg")
+    plot_running_theme("dark", "miles-dark.svg")
     plot_running_theme("light", "miles-light.svg")
 
 
 def plot_running_theme(
     theme_name: str = "dark",
-    output_path: str = "miles.svg",
+    output_path: str = "miles-dark.svg",
     theme_override: Optional[dict] = None,
 ) -> None:
     theme = {**THEMES[theme_name], **(theme_override or {})}
