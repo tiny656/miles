@@ -84,6 +84,9 @@ def plot_running() -> None:
                     hr_prev_w.append(dist)
 
         ax.plot(dts, accs, color="#d62728")
+        color_curr = "#34d399"
+        color_prev = "#f59e0b"
+
         ax2 = plt.axes([0.1, 0.80, 0.32, 0.10], facecolor="#222222")
         hr_combined = hr_prev + hr_curr
         hr_combined_w = hr_prev_w + hr_curr_w
@@ -91,7 +94,7 @@ def plot_running() -> None:
             hr_lo, hr_hi = weighted_quantile(
                 np.asarray(hr_combined, dtype=float),
                 np.asarray(hr_combined_w, dtype=float),
-                [0.01, 0.99],
+                [0.015, 0.985],
             )
             hr_pad = max((hr_hi - hr_lo) * 0.06, 2.0)
             plot_mirrored_kde(
@@ -103,8 +106,11 @@ def plot_running() -> None:
                 (hr_lo - hr_pad, hr_hi + hr_pad),
                 title="HR (bpm)",
                 this_year=this_year,
+                color_prev=color_prev,
+                color_curr=color_curr,
                 show_legend=True,
             )
+            ax2.xaxis.set_major_locator(tick.MultipleLocator(10))
 
         ax3 = plt.axes([0.1, 0.62, 0.32, 0.10], facecolor="#222222")
         pace_combined = pace_prev + pace_curr
@@ -113,9 +119,9 @@ def plot_running() -> None:
             p_lo, p_hi = weighted_quantile(
                 np.asarray(pace_combined, dtype=float),
                 np.asarray(pace_combined_w, dtype=float),
-                [0.01, 0.99],
+                [0.02, 0.98],
             )
-            p_pad = max((p_hi - p_lo) * 0.06, 5.0)
+            p_pad = max((p_hi - p_lo) * 0.05, 5.0)
             plot_mirrored_kde(
                 ax3,
                 pace_prev,
@@ -125,9 +131,11 @@ def plot_running() -> None:
                 (p_lo - p_pad, p_hi + p_pad),
                 title="Pace (/km)",
                 this_year=this_year,
+                color_prev=color_prev,
+                color_curr=color_curr,
                 show_legend=False,
             )
-        ax3.xaxis.set_major_locator(tick.MaxNLocator(6))
+            ax3.xaxis.set_major_locator(tick.MultipleLocator(30))
         ax3.xaxis.set_major_formatter(tick.FuncFormatter(pace_label_fmt))
 
         attendance_all, attendance_this_year = tuple(
@@ -154,11 +162,11 @@ def plot_running() -> None:
 
         ax4 = plt.axes([0.1, 0.3, 0.25, 0.25], polar=True)
         ax4.set_facecolor("#222222")
-        ax4.plot(angles_rad, attendance_all, "-", linewidth=1, color="#ff7f0e")
-        ax4.fill(angles_rad, attendance_all, alpha=0.15, zorder=2, color="#ff7f0e")
-        ax4.plot(angles_rad, attendance_this_year, "-", linewidth=1, color="#2ca02c")
+        ax4.plot(angles_rad, attendance_all, "-", linewidth=1.1, color=color_prev)
+        ax4.fill(angles_rad, attendance_all, alpha=0.16, zorder=2, color=color_prev)
+        ax4.plot(angles_rad, attendance_this_year, "-", linewidth=1.2, color=color_curr)
         ax4.fill(
-            angles_rad, attendance_this_year, alpha=0.15, zorder=3, color="#2ca02c"
+            angles_rad, attendance_this_year, alpha=0.18, zorder=3, color=color_curr
         )
         ax4.spines["polar"].set_linestyle("--")
         ax4.spines["polar"].set_linewidth(0.5)
@@ -254,9 +262,11 @@ def plot_mirrored_kde(
     xlim: tuple[float, float],
     title: str,
     this_year: int,
+    color_prev: str = "#f59e0b",
+    color_curr: str = "#34d399",
     show_legend: bool = False,
 ) -> None:
-    grid = np.linspace(xlim[0], xlim[1], 300)
+    grid = np.linspace(xlim[0], xlim[1], 240)
     d_prev = (
         weighted_kde(
             np.asarray(prev_vals, dtype=float),
@@ -277,37 +287,65 @@ def plot_mirrored_kde(
     )
     max_d = max(float(np.max(d_prev)), float(np.max(d_curr)), 1e-9)
 
-    baseline = ax.axhline(0, color="#666666", linewidth=0.6)
+    baseline = ax.axhline(0, color="#4a4a4a", linewidth=0.7, path_effects=[])
     baseline.set_sketch_params(0)
 
-    def _draw_half(vals, weights, density, sign: int, color: str) -> None:
+    def _draw_half(
+        vals, weights, density, sign: int, color: str, fill_alpha: float, line_w: float
+    ) -> None:
         if len(vals) < 2:
             return
         v = np.asarray(vals, dtype=float)
         w = np.asarray(weights, dtype=float)
-        poly = ax.fill_between(grid, 0, sign * density, facecolor=color, alpha=0.35)
+        poly = ax.fill_between(
+            grid,
+            0,
+            sign * density,
+            facecolor=color,
+            alpha=fill_alpha,
+            edgecolor="none",
+            path_effects=[],
+        )
         poly.set_sketch_params(0)
-        (line,) = ax.plot(grid, sign * density, color=color, linewidth=1.0)
+        (line,) = ax.plot(
+            grid,
+            sign * density,
+            color=color,
+            linewidth=line_w,
+            path_effects=[],
+        )
         line.set_sketch_params(0)
 
         w_med = float(weighted_quantile(v, w, [0.5])[0])
-        w_avg = float(np.average(v, weights=w))
         y_med = float(np.interp(w_med, grid, density))
-        y_avg = float(np.interp(w_avg, grid, density))
         (l_med,) = ax.plot(
-            [w_med, w_med], [0, sign * y_med], color=color, linewidth=1.2, linestyle="-"
+            [w_med, w_med],
+            [0, sign * y_med],
+            color=color,
+            linewidth=1.3,
+            linestyle="-",
+            alpha=0.95,
+            path_effects=[],
         )
         l_med.set_sketch_params(0)
-        (l_avg,) = ax.plot(
-            [w_avg, w_avg], [0, sign * y_avg], color=color, linewidth=1.2, linestyle="--"
+        (dot,) = ax.plot(
+            [w_med],
+            [sign * y_med],
+            marker="o",
+            markersize=2.8,
+            color=color,
+            markeredgecolor="#222222",
+            markeredgewidth=0.6,
+            path_effects=[],
+            zorder=5,
         )
-        l_avg.set_sketch_params(0)
+        dot.set_sketch_params(0)
 
-    _draw_half(prev_vals, prev_weights, d_prev, -1, "#ff7f0e")
-    _draw_half(curr_vals, curr_weights, d_curr, 1, "#2ca02c")
+    _draw_half(prev_vals, prev_weights, d_prev, -1, color_prev, fill_alpha=0.22, line_w=1.2)
+    _draw_half(curr_vals, curr_weights, d_curr, 1, color_curr, fill_alpha=0.32, line_w=1.5)
 
     ax.set_xlim(xlim)
-    ax.set_ylim(-max_d * 1.15, max_d * 1.15)
+    ax.set_ylim(-max_d * 1.18, max_d * 1.18)
     ax.set_yticklabels([])
     ax.spines[["top", "right", "left", "bottom"]].set_visible(False)
     ax.tick_params(
@@ -315,8 +353,10 @@ def plot_mirrored_kde(
         which="major",
         labelsize="xx-small",
         length=2,
-        color="w",
-        labelcolor="w",
+        width=0.6,
+        pad=2,
+        color="#888888",
+        labelcolor="#d0d0d0",
     )
     ax.tick_params(
         axis="y",
@@ -326,47 +366,47 @@ def plot_mirrored_kde(
         color="w",
         labelcolor="w",
     )
+    for lbl in ax.get_xticklabels():
+        lbl.set_path_effects([])
+
     ax.text(
         0.0,
-        1.04,
+        1.05,
         title,
         transform=ax.transAxes,
         ha="left",
         va="bottom",
         fontsize="xx-small",
         color="#cccccc",
+        path_effects=[],
     )
     if show_legend:
-        ax.text(
-            0.40,
-            1.04,
-            f"{this_year}",
-            transform=ax.transAxes,
-            ha="right",
-            va="bottom",
-            fontsize=5.5,
-            color="#2ca02c",
-        )
-        ax.text(
-            0.44,
-            1.04,
-            f"<{this_year}",
-            transform=ax.transAxes,
-            ha="left",
-            va="bottom",
-            fontsize=5.5,
-            color="#ff7f0e",
-        )
-        ax.text(
-            1.0,
-            1.04,
-            "solid:med  dash:avg",
-            transform=ax.transAxes,
-            ha="right",
-            va="bottom",
-            fontsize=5.2,
-            color="#aaaaaa",
-        )
+        for dot_x, txt_x, txt, col in (
+            (0.65, 0.68, f"{this_year}", color_curr),
+            (0.84, 0.87, f"<{this_year}", color_prev),
+        ):
+            (lg_dot,) = ax.plot(
+                [dot_x],
+                [1.13],
+                marker="o",
+                markersize=3.0,
+                color=col,
+                transform=ax.transAxes,
+                clip_on=False,
+                path_effects=[],
+            )
+            lg_dot.set_sketch_params(0)
+            ax.text(
+                txt_x,
+                1.05,
+                txt,
+                transform=ax.transAxes,
+                ha="left",
+                va="bottom",
+                fontsize=5.8,
+                color=col,
+                path_effects=[],
+            )
 
 
 def pace_label_fmt(val: float, pos) -> str:
