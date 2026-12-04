@@ -59,125 +59,74 @@ def plot_running() -> None:
 
         dts, accs, distances, heart_records, paces = get_running_data()
         this_year = datetime.now().year
-        heart_samples = [heart for _, heart in heart_records]
-        heart_samples_this_year = [
-            heart for dt, heart in heart_records if dt.year == this_year
-        ]
+
+        # Filter out short/walking outliers for HR & pace distributions only
+        # (keeps cumulative distance and run counts untouched).
+        hr_prev, hr_prev_w = [], []
+        hr_curr, hr_curr_w = [], []
+        pace_prev, pace_prev_w = [], []
+        pace_curr, pace_curr_w = [], []
+        hr_by_dt = {dt: hr for dt, hr in heart_records}
+        for dt, dist, pace in zip(dts, distances, paces):
+            if dist < 1.0 or pace > 480:
+                continue
+            if dt.year == this_year:
+                pace_curr.append(pace)
+                pace_curr_w.append(dist)
+                if dt in hr_by_dt:
+                    hr_curr.append(hr_by_dt[dt])
+                    hr_curr_w.append(dist)
+            elif dt.year < this_year:
+                pace_prev.append(pace)
+                pace_prev_w.append(dist)
+                if dt in hr_by_dt:
+                    hr_prev.append(hr_by_dt[dt])
+                    hr_prev_w.append(dist)
 
         ax.plot(dts, accs, color="#d62728")
-        ax2 = plt.axes([0.1, 0.80, 0.3, 0.1], facecolor="w")
-        ax2.set_facecolor("#222222")
-        v11 = ax2.violinplot(
-            heart_samples,
-            orientation="horizontal",
-            showmedians=True,
-            showmeans=True,
-            showextrema=False,
-            side="low",
-        )
-        v12 = ax2.violinplot(
-            heart_samples_this_year,
-            orientation="horizontal",
-            showmedians=True,
-            showmeans=True,
-            showextrema=False,
-            side="high",
-        )
+        ax2 = plt.axes([0.1, 0.80, 0.32, 0.10], facecolor="#222222")
+        hr_combined = hr_prev + hr_curr
+        hr_combined_w = hr_prev_w + hr_curr_w
+        if hr_combined:
+            hr_lo, hr_hi = weighted_quantile(
+                np.asarray(hr_combined, dtype=float),
+                np.asarray(hr_combined_w, dtype=float),
+                [0.01, 0.99],
+            )
+            hr_pad = max((hr_hi - hr_lo) * 0.06, 2.0)
+            plot_mirrored_kde(
+                ax2,
+                hr_prev,
+                hr_prev_w,
+                hr_curr,
+                hr_curr_w,
+                (hr_lo - hr_pad, hr_hi + hr_pad),
+                title="HR (bpm)",
+                this_year=this_year,
+                show_legend=True,
+            )
 
-        for body in v11["bodies"]:
-            body.set_facecolor("#ff7f0e")
-            body.set_edgecolor("#ff7f0e")
-        for body in v12["bodies"]:
-            body.set_facecolor("#2ca02c")
-            body.set_edgecolor("#2ca02c")
-        v11["cmedians"].set_linewidth(1)
-        v11["cmedians"].set_color("#ff7f0e")
-        v12["cmedians"].set_linewidth(1)
-        v12["cmedians"].set_color("#2ca02c")
-        v11["cmeans"].set_linewidth(1)
-        v11["cmeans"].set_color("#ff7f0e")
-        v12["cmeans"].set_linewidth(1)
-        v12["cmeans"].set_color("#2ca02c")
-        v11["cmeans"].set_linestyle("--")
-        v12["cmeans"].set_linestyle("--")
-
-        heart_samples_percentile = np.percentile(heart_samples, [5, 95])
-        ax2.set_xlim(tuple(heart_samples_percentile))
-        ax2.set_yticklabels([])
-        ax2.spines[["top", "right", "left", "bottom"]].set_visible(False)
-        ax2.tick_params(
-            axis="x",
-            which="major",
-            labelsize="xx-small",
-            length=2,
-            color="w",
-            labelcolor="w",
-        )
-        ax2.tick_params(
-            axis="y",
-            which="major",
-            labelsize="xx-small",
-            length=0,
-            color="w",
-            labelcolor="w",
-        )
-
-        ax3 = plt.axes([0.1, 0.65, 0.3, 0.1])
-        ax3.set_facecolor("#222222")
-        v21 = ax3.violinplot(
-            paces,
-            orientation="horizontal",
-            showmedians=True,
-            showmeans=True,
-            showextrema=False,
-            side="low",
-        )
-        paces_this_year = [paces[i] for i, dt in enumerate(dts) if dt.year == this_year]
-        v22 = ax3.violinplot(
-            paces_this_year,
-            orientation="horizontal",
-            showmedians=True,
-            showmeans=True,
-            showextrema=False,
-            side="high",
-        )
-        for body in v21["bodies"]:
-            body.set_facecolor("#ff7f0e")
-            body.set_edgecolor("#ff7f0e")
-        for body in v22["bodies"]:
-            body.set_facecolor("#2ca02c")
-            body.set_edgecolor("#2ca02c")
-        v21["cmedians"].set_linewidth(1)
-        v21["cmedians"].set_color("#ff7f0e")
-        v22["cmedians"].set_linewidth(1)
-        v22["cmedians"].set_color("#2ca02c")
-        v21["cmeans"].set_linewidth(1)
-        v21["cmeans"].set_color("#ff7f0e")
-        v22["cmeans"].set_linewidth(1)
-        v22["cmeans"].set_color("#2ca02c")
-        v21["cmeans"].set_linestyle("--")
-        v22["cmeans"].set_linestyle("--")
-
-        paces_percentile = np.percentile(paces, [5, 95])
-        ax3.set_xlim(tuple(paces_percentile))
-        ax3.set_yticklabels([])
-        ax3.spines[["top", "right", "left", "bottom"]].set_visible(False)
-        ax3.tick_params(
-            axis="x",
-            which="major",
-            labelsize="xx-small",
-            length=2,
-            color="w",
-            labelcolor="w",
-        )
-        ax3.tick_params(
-            axis="y",
-            which="major",
-            labelsize="xx-small",
-            length=0,
-            color="w",
-            labelcolor="w",
-        )
+        ax3 = plt.axes([0.1, 0.62, 0.32, 0.10], facecolor="#222222")
+        pace_combined = pace_prev + pace_curr
+        pace_combined_w = pace_prev_w + pace_curr_w
+        if pace_combined:
+            p_lo, p_hi = weighted_quantile(
+                np.asarray(pace_combined, dtype=float),
+                np.asarray(pace_combined_w, dtype=float),
+                [0.01, 0.99],
+            )
+            p_pad = max((p_hi - p_lo) * 0.06, 5.0)
+            plot_mirrored_kde(
+                ax3,
+                pace_prev,
+                pace_prev_w,
+                pace_curr,
+                pace_curr_w,
+                (p_lo - p_pad, p_hi + p_pad),
+                title="Pace (/km)",
+                this_year=this_year,
+                show_legend=False,
+            )
         ax3.xaxis.set_major_locator(tick.MaxNLocator(6))
         ax3.xaxis.set_major_formatter(tick.FuncFormatter(pace_label_fmt))
 
@@ -267,10 +216,163 @@ def plot_running() -> None:
         fig.savefig("miles.svg")
 
 
+def weighted_quantile(
+    values: np.ndarray, weights: np.ndarray, quantiles: list[float]
+) -> np.ndarray:
+    order = np.argsort(values)
+    v = values[order]
+    w = weights[order]
+    cdf = np.cumsum(w) - 0.5 * w
+    cdf /= np.sum(w)
+    return np.interp(quantiles, cdf, v)
+
+
+def weighted_kde(
+    values: np.ndarray, weights: np.ndarray, grid: np.ndarray
+) -> np.ndarray:
+    w = weights / np.sum(weights)
+    mean = float(np.sum(w * values))
+    std = float(np.sqrt(np.sum(w * (values - mean) ** 2)))
+    q25, q75 = weighted_quantile(values, weights, [0.25, 0.75])
+    iqr_sigma = (q75 - q25) / 1.34
+    scale = min(std, iqr_sigma) if iqr_sigma > 0 else std
+    if scale <= 0:
+        scale = 1.0
+    n_eff = float(np.sum(weights) ** 2 / np.sum(weights ** 2))
+    bw = 0.9 * scale * (n_eff ** (-0.2))
+    diff = (grid[:, None] - values[None, :]) / bw
+    density = np.exp(-0.5 * diff ** 2) @ w / (bw * math.sqrt(2.0 * math.pi))
+    return density
+
+
+def plot_mirrored_kde(
+    ax,
+    prev_vals: list[float],
+    prev_weights: list[float],
+    curr_vals: list[float],
+    curr_weights: list[float],
+    xlim: tuple[float, float],
+    title: str,
+    this_year: int,
+    show_legend: bool = False,
+) -> None:
+    grid = np.linspace(xlim[0], xlim[1], 300)
+    d_prev = (
+        weighted_kde(
+            np.asarray(prev_vals, dtype=float),
+            np.asarray(prev_weights, dtype=float),
+            grid,
+        )
+        if len(prev_vals) >= 2
+        else np.zeros_like(grid)
+    )
+    d_curr = (
+        weighted_kde(
+            np.asarray(curr_vals, dtype=float),
+            np.asarray(curr_weights, dtype=float),
+            grid,
+        )
+        if len(curr_vals) >= 2
+        else np.zeros_like(grid)
+    )
+    max_d = max(float(np.max(d_prev)), float(np.max(d_curr)), 1e-9)
+
+    baseline = ax.axhline(0, color="#666666", linewidth=0.6)
+    baseline.set_sketch_params(0)
+
+    def _draw_half(vals, weights, density, sign: int, color: str) -> None:
+        if len(vals) < 2:
+            return
+        v = np.asarray(vals, dtype=float)
+        w = np.asarray(weights, dtype=float)
+        poly = ax.fill_between(grid, 0, sign * density, facecolor=color, alpha=0.35)
+        poly.set_sketch_params(0)
+        (line,) = ax.plot(grid, sign * density, color=color, linewidth=1.0)
+        line.set_sketch_params(0)
+
+        w_med = float(weighted_quantile(v, w, [0.5])[0])
+        w_avg = float(np.average(v, weights=w))
+        y_med = float(np.interp(w_med, grid, density))
+        y_avg = float(np.interp(w_avg, grid, density))
+        (l_med,) = ax.plot(
+            [w_med, w_med], [0, sign * y_med], color=color, linewidth=1.2, linestyle="-"
+        )
+        l_med.set_sketch_params(0)
+        (l_avg,) = ax.plot(
+            [w_avg, w_avg], [0, sign * y_avg], color=color, linewidth=1.2, linestyle="--"
+        )
+        l_avg.set_sketch_params(0)
+
+    _draw_half(prev_vals, prev_weights, d_prev, -1, "#ff7f0e")
+    _draw_half(curr_vals, curr_weights, d_curr, 1, "#2ca02c")
+
+    ax.set_xlim(xlim)
+    ax.set_ylim(-max_d * 1.15, max_d * 1.15)
+    ax.set_yticklabels([])
+    ax.spines[["top", "right", "left", "bottom"]].set_visible(False)
+    ax.tick_params(
+        axis="x",
+        which="major",
+        labelsize="xx-small",
+        length=2,
+        color="w",
+        labelcolor="w",
+    )
+    ax.tick_params(
+        axis="y",
+        which="major",
+        labelsize="xx-small",
+        length=0,
+        color="w",
+        labelcolor="w",
+    )
+    ax.text(
+        0.0,
+        1.04,
+        title,
+        transform=ax.transAxes,
+        ha="left",
+        va="bottom",
+        fontsize="xx-small",
+        color="#cccccc",
+    )
+    if show_legend:
+        ax.text(
+            0.40,
+            1.04,
+            f"{this_year}",
+            transform=ax.transAxes,
+            ha="right",
+            va="bottom",
+            fontsize=5.5,
+            color="#2ca02c",
+        )
+        ax.text(
+            0.44,
+            1.04,
+            f"<{this_year}",
+            transform=ax.transAxes,
+            ha="left",
+            va="bottom",
+            fontsize=5.5,
+            color="#ff7f0e",
+        )
+        ax.text(
+            1.0,
+            1.04,
+            "solid:med  dash:avg",
+            transform=ax.transAxes,
+            ha="right",
+            va="bottom",
+            fontsize=5.2,
+            color="#aaaaaa",
+        )
+
+
 def pace_label_fmt(val: float, pos) -> str:
     min = val // 60
     sec = val % 60
-    return f"{min:.0f}'{sec:.0f}\""
+    return f"{min:.0f}'{sec:02.0f}\""
 
 
 def make_circular(lst: list[T]) -> list[T]:
