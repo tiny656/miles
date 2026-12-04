@@ -17,24 +17,87 @@ T = TypeVar("T")
 K = TypeVar("K")
 
 
+THEMES = {
+    "dark": {
+        "bg": "#202020",
+        "text": "#ededed",
+        "muted": "#a3a3a3",
+        "border": "#4a4a4a",
+        "grid": "#666666",
+        "line": "#d62728",
+        "curr": "#34d399",
+        "prev": "#f59e0b",
+        "icon": "#34d399",
+        "curr_alpha": 0.32,
+        "prev_alpha": 0.22,
+    },
+    "light": {
+        "bg": "#ffffff",
+        "text": "#1f2328",
+        "muted": "#626262",
+        "border": "#d4d4d4",
+        "grid": "#d4d4d4",
+        "line": "#f97316",
+        "curr": "#0d9488",
+        "prev": "#f59e0b",
+        "icon": "#0d9488",
+        "curr_alpha": 0.24,
+        "prev_alpha": 0.18,
+    },
+}
+
+
+def tint_icon(img: np.ndarray, hex_color: str) -> np.ndarray:
+    tinted = img.astype(float).copy()
+    if tinted.max() > 1.0:
+        tinted /= 255.0
+    r = int(hex_color[1:3], 16) / 255.0
+    g = int(hex_color[3:5], 16) / 255.0
+    b = int(hex_color[5:7], 16) / 255.0
+    if tinted.ndim == 3 and tinted.shape[-1] == 4:
+        mask = tinted[..., 3] > 0.05
+        tinted[mask, 0] = r
+        tinted[mask, 1] = g
+        tinted[mask, 2] = b
+    return tinted
+
+
 def plot_running() -> None:
+    plot_running_theme("dark", "miles.svg")
+    plot_running_theme("light", "miles-light.svg")
+
+
+def plot_running_theme(
+    theme_name: str = "dark",
+    output_path: str = "miles.svg",
+    theme_override: Optional[dict] = None,
+) -> None:
+    theme = {**THEMES[theme_name], **(theme_override or {})}
+    bg = theme["bg"]
+    text_color = theme["text"]
+    muted_color = theme["muted"]
+    border_color = theme["border"]
+    grid_color = theme["grid"]
+    color_curr = theme["curr"]
+    color_prev = theme["prev"]
+
     with plt.xkcd():
         from matplotlib import patheffects
 
         plt.rcParams.update(
             {
                 "path.effects": [
-                    patheffects.withStroke(linewidth=4, foreground="#222222")
+                    patheffects.withStroke(linewidth=4, foreground=bg)
                 ],
-                "figure.facecolor": "#222222",
-                "axes.edgecolor": "w",
+                "figure.facecolor": bg,
+                "axes.edgecolor": text_color,
             }
         )
         fig, ax = plt.subplots(figsize=(8, 5), constrained_layout=True)
         ax.spines[["top", "right"]].set_visible(False)
         locator = mdates.AutoDateLocator(minticks=3, maxticks=7)
         formatter = mdates.ConciseDateFormatter(locator)
-        ax.set_facecolor("#222222")
+        ax.set_facecolor(bg)
         ax.xaxis.set_major_locator(locator)
         ax.xaxis.set_major_formatter(formatter)
         ax.tick_params(
@@ -42,19 +105,19 @@ def plot_running() -> None:
             which="major",
             labelsize="small",
             length=5,
-            color="w",
-            labelcolor="w",
+            color=text_color,
+            labelcolor=text_color,
         )
         ax.tick_params(
             axis="both",
             which="minor",
             labelsize="small",
             length=5,
-            color="w",
-            labelcolor="w",
+            color=text_color,
+            labelcolor=text_color,
         )
         ax.set_title(
-            "Running is not a sport for health, it is a way of life!", color="w"
+            "Running is not a sport for health, it is a way of life!", color=text_color
         )
 
         dts, accs, distances, heart_records, paces = get_running_data()
@@ -83,11 +146,9 @@ def plot_running() -> None:
                     hr_prev.append(hr_by_dt[dt])
                     hr_prev_w.append(dist)
 
-        ax.plot(dts, accs, color="#d62728")
-        color_curr = "#34d399"
-        color_prev = "#f59e0b"
+        ax.plot(dts, accs, color=theme["line"])
 
-        ax2 = plt.axes([0.1, 0.80, 0.32, 0.10], facecolor="#222222")
+        ax2 = plt.axes([0.1, 0.80, 0.32, 0.10], facecolor=bg)
         hr_combined = hr_prev + hr_curr
         hr_combined_w = hr_prev_w + hr_curr_w
         if hr_combined:
@@ -106,13 +167,12 @@ def plot_running() -> None:
                 (hr_lo - hr_pad, hr_hi + hr_pad),
                 title="HR (bpm)",
                 this_year=this_year,
-                color_prev=color_prev,
-                color_curr=color_curr,
+                theme=theme,
                 show_legend=True,
             )
             ax2.xaxis.set_major_locator(tick.MultipleLocator(10))
 
-        ax3 = plt.axes([0.1, 0.62, 0.32, 0.10], facecolor="#222222")
+        ax3 = plt.axes([0.1, 0.62, 0.32, 0.10], facecolor=bg)
         pace_combined = pace_prev + pace_curr
         pace_combined_w = pace_prev_w + pace_curr_w
         if pace_combined:
@@ -131,8 +191,7 @@ def plot_running() -> None:
                 (p_lo - p_pad, p_hi + p_pad),
                 title="Pace (/km)",
                 this_year=this_year,
-                color_prev=color_prev,
-                color_curr=color_curr,
+                theme=theme,
                 show_legend=False,
             )
             ax3.xaxis.set_major_locator(tick.MultipleLocator(30))
@@ -161,7 +220,7 @@ def plot_running() -> None:
         angles_rad = make_circular([a * math.pi / 180 for a in range(0, 360, 30)])
 
         ax4 = plt.axes([0.1, 0.3, 0.25, 0.25], polar=True)
-        ax4.set_facecolor("#222222")
+        ax4.set_facecolor(bg)
         ax4.plot(angles_rad, attendance_all, "-", linewidth=1.1, color=color_prev)
         ax4.fill(angles_rad, attendance_all, alpha=0.16, zorder=2, color=color_prev)
         ax4.plot(angles_rad, attendance_this_year, "-", linewidth=1.2, color=color_curr)
@@ -170,28 +229,28 @@ def plot_running() -> None:
         )
         ax4.spines["polar"].set_linestyle("--")
         ax4.spines["polar"].set_linewidth(0.5)
-        ax4.spines["polar"].set_color("grey")
+        ax4.spines["polar"].set_color(grid_color)
         ax4.tick_params(
             axis="x",
             which="major",
             labelsize="xx-small",
             length=0,
-            color="w",
-            labelcolor="w",
+            color=text_color,
+            labelcolor=text_color,
         )
         ax4.tick_params(
             axis="y",
             which="major",
             labelsize="xx-small",
             length=0,
-            color="w",
-            labelcolor="w",
+            color=muted_color,
+            labelcolor=muted_color,
         )
         ax4.set_thetagrids(angles_deg, feature)
         ax4.set_yticks([20, 40, 60, 80, 100])
         ax4.set_yticklabels(["", "", "", "", "100%"])
         ax4.set_ylim(0, 100)
-        ax4.grid(visible=True, lw=0.5, ls="--")
+        ax4.grid(visible=True, lw=0.5, ls="--", color=grid_color)
 
         years = dts[-1].year - dts[0].year + 1
         distance_this_year = sum(
@@ -210,9 +269,9 @@ def plot_running() -> None:
             va="bottom",
             fontsize="small",
             linespacing=1.5,
-            color="w",
+            color=text_color,
         )
-        img = plt.imread("runner.png")
+        img = tint_icon(plt.imread("runner.png"), theme["icon"])
         ax.add_artist(
             AnnotationBbox(
                 OffsetImage(img, zoom=0.03),
@@ -221,7 +280,8 @@ def plot_running() -> None:
                 frameon=False,
             )
         )
-        fig.savefig("miles.svg")
+        fig.savefig(output_path)
+        plt.close(fig)
 
 
 def weighted_quantile(
@@ -262,10 +322,15 @@ def plot_mirrored_kde(
     xlim: tuple[float, float],
     title: str,
     this_year: int,
-    color_prev: str = "#f59e0b",
-    color_curr: str = "#34d399",
+    theme: dict,
     show_legend: bool = False,
 ) -> None:
+    bg = theme["bg"]
+    color_prev = theme["prev"]
+    color_curr = theme["curr"]
+    muted = theme["muted"]
+    border = theme["border"]
+
     grid = np.linspace(xlim[0], xlim[1], 240)
     d_prev = (
         weighted_kde(
@@ -287,7 +352,7 @@ def plot_mirrored_kde(
     )
     max_d = max(float(np.max(d_prev)), float(np.max(d_curr)), 1e-9)
 
-    baseline = ax.axhline(0, color="#4a4a4a", linewidth=0.7, path_effects=[])
+    baseline = ax.axhline(0, color=border, linewidth=0.7, path_effects=[])
     baseline.set_sketch_params(0)
 
     def _draw_half(
@@ -334,15 +399,31 @@ def plot_mirrored_kde(
             marker="o",
             markersize=2.8,
             color=color,
-            markeredgecolor="#222222",
+            markeredgecolor=bg,
             markeredgewidth=0.6,
             path_effects=[],
             zorder=5,
         )
         dot.set_sketch_params(0)
 
-    _draw_half(prev_vals, prev_weights, d_prev, -1, color_prev, fill_alpha=0.22, line_w=1.2)
-    _draw_half(curr_vals, curr_weights, d_curr, 1, color_curr, fill_alpha=0.32, line_w=1.5)
+    _draw_half(
+        prev_vals,
+        prev_weights,
+        d_prev,
+        -1,
+        color_prev,
+        fill_alpha=theme["prev_alpha"],
+        line_w=1.2,
+    )
+    _draw_half(
+        curr_vals,
+        curr_weights,
+        d_curr,
+        1,
+        color_curr,
+        fill_alpha=theme["curr_alpha"],
+        line_w=1.5,
+    )
 
     ax.set_xlim(xlim)
     ax.set_ylim(-max_d * 1.18, max_d * 1.18)
@@ -355,16 +436,16 @@ def plot_mirrored_kde(
         length=2,
         width=0.6,
         pad=2,
-        color="#888888",
-        labelcolor="#d0d0d0",
+        color=border,
+        labelcolor=muted,
     )
     ax.tick_params(
         axis="y",
         which="major",
         labelsize="xx-small",
         length=0,
-        color="w",
-        labelcolor="w",
+        color=muted,
+        labelcolor=muted,
     )
     for lbl in ax.get_xticklabels():
         lbl.set_path_effects([])
@@ -377,7 +458,7 @@ def plot_mirrored_kde(
         ha="left",
         va="bottom",
         fontsize="xx-small",
-        color="#cccccc",
+        color=muted,
         path_effects=[],
     )
     if show_legend:
