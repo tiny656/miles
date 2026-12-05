@@ -197,7 +197,7 @@ def plot_running_theme(
             ax3.xaxis.set_major_locator(tick.MultipleLocator(30))
         ax3.xaxis.set_major_formatter(tick.FuncFormatter(pace_label_fmt))
 
-        attendance_all, attendance_this_year = tuple(
+        attendance_prev, attendance_this_year = tuple(
             map(make_circular, get_attendance(dts))
         )
         feature = make_circular(
@@ -219,21 +219,62 @@ def plot_running_theme(
         angles_deg = make_circular([a for a in range(0, 360, 30)])
         angles_rad = make_circular([a * math.pi / 180 for a in range(0, 360, 30)])
 
-        ax4 = plt.axes([0.1, 0.3, 0.25, 0.25], polar=True)
+        ax4 = plt.axes([0.105, 0.22, 0.26, 0.26], polar=True)
         ax4.set_facecolor(bg)
-        ax4.plot(angles_rad, attendance_all, "-", linewidth=1.1, color=color_prev)
-        ax4.fill(angles_rad, attendance_all, alpha=0.16, zorder=2, color=color_prev)
-        ax4.plot(angles_rad, attendance_this_year, "-", linewidth=1.2, color=color_curr)
-        ax4.fill(
-            angles_rad, attendance_this_year, alpha=0.18, zorder=3, color=color_curr
+        ax4.set_theta_zero_location("N")
+        ax4.set_theta_direction(-1)
+
+        (l_prev,) = ax4.plot(
+            angles_rad,
+            attendance_prev,
+            "--",
+            linewidth=1.0,
+            color=color_prev,
+            alpha=0.9,
+            zorder=2,
+            path_effects=[],
         )
+        l_prev.set_sketch_params(0)
+        (f_prev,) = ax4.fill(
+            angles_rad,
+            attendance_prev,
+            alpha=0.08,
+            zorder=2,
+            color=color_prev,
+            path_effects=[],
+        )
+        f_prev.set_sketch_params(0)
+
+        (l_curr,) = ax4.plot(
+            angles_rad,
+            attendance_this_year,
+            "-",
+            linewidth=1.5,
+            color=color_curr,
+            zorder=3,
+            path_effects=[],
+        )
+        l_curr.set_sketch_params(0)
+        (f_curr,) = ax4.fill(
+            angles_rad,
+            attendance_this_year,
+            alpha=0.22,
+            zorder=3,
+            color=color_curr,
+            path_effects=[],
+        )
+        f_curr.set_sketch_params(0)
+
         ax4.spines["polar"].set_linestyle("--")
-        ax4.spines["polar"].set_linewidth(0.5)
+        ax4.spines["polar"].set_linewidth(0.6)
         ax4.spines["polar"].set_color(grid_color)
+        ax4.spines["polar"].set_sketch_params(0)
+        ax4.spines["polar"].set_path_effects([])
         ax4.tick_params(
             axis="x",
             which="major",
             labelsize="xx-small",
+            pad=2,
             length=0,
             color=text_color,
             labelcolor=text_color,
@@ -241,16 +282,32 @@ def plot_running_theme(
         ax4.tick_params(
             axis="y",
             which="major",
-            labelsize="xx-small",
+            labelsize=5.5,
             length=0,
             color=muted_color,
             labelcolor=muted_color,
         )
-        ax4.set_thetagrids(angles_deg, feature)
-        ax4.set_yticks([20, 40, 60, 80, 100])
-        ax4.set_yticklabels(["", "", "", "", "100%"])
+        ax4.set_thetagrids(angles_deg[:-1], feature[:-1])
+        ax4.set_yticks([25, 50, 75, 100])
+        ax4.set_yticklabels(["", "50%", "", "100%"])
+        ax4.set_rlabel_position(45)
         ax4.set_ylim(0, 100)
-        ax4.grid(visible=True, lw=0.5, ls="--", color=grid_color)
+        ax4.grid(visible=True, lw=0.5, ls="--", color=grid_color, alpha=0.6)
+        for lbl in ax4.get_xticklabels() + ax4.get_yticklabels():
+            lbl.set_path_effects([])
+        for gl in ax4.xaxis.get_gridlines() + ax4.yaxis.get_gridlines():
+            gl.set_sketch_params(0)
+            gl.set_path_effects([])
+        fig.text(
+            0.1,
+            0.53,
+            "Attendance (%)",
+            ha="left",
+            va="bottom",
+            fontsize="xx-small",
+            color=muted_color,
+            path_effects=[],
+        )
 
         years = dts[-1].year - dts[0].year + 1
         distance_this_year = sum(
@@ -503,30 +560,45 @@ def make_circular(lst: list[T]) -> list[T]:
 
 
 def get_attendance(dts: list[datetime]) -> tuple[list[float], list[float]]:
-    dts_all_monthly = groupby(dts, lambda d: d.month)
-    this_year = datetime.now().year
+    now = datetime.now()
+    this_year = now.year
+    dts_prev = [d for d in dts if d.year < this_year]
     dts_this_year = [d for d in dts if d.year == this_year]
-    dts_this_year_monthly = groupby(dts_this_year, lambda d: d.month)
-    days_all_monthly = get_days_monthly(
-        dts[0].year, dts[-1].year, dts[0].month, dts[-1].month
-    )
+
+    days_prev_monthly: dict[int, int] = {}
+    if dts_prev:
+        days_prev_monthly = get_days_monthly(
+            dts_prev[0].year, this_year - 1, dts_prev[0].month, 12
+        )
     days_this_year_monthly = get_days_monthly(this_year, this_year)
-    attendance_all = []
+    if dts_this_year:
+        latest_this_year = dts_this_year[-1]
+        elapsed_day = max(now.day, latest_this_year.day if latest_this_year.month == now.month else 0)
+        days_this_year_monthly[now.month] = min(
+            max(elapsed_day, 1), calendar.monthrange(this_year, now.month)[1]
+        )
+
+    prev_unique_by_month = groupby(dts_prev, lambda d: d.month)
+    curr_unique_by_month = groupby(dts_this_year, lambda d: d.month)
+
+    attendance_prev = []
     attendance_this_year = []
     for m in range(1, 13):
-        if m in dts_all_monthly:
-            attendance_all.append(len(dts_all_monthly[m]) / days_all_monthly[m] * 100)
+        if m in prev_unique_by_month and days_prev_monthly.get(m, 0) > 0:
+            uniq_days = len({d.date() for d in prev_unique_by_month[m]})
+            attendance_prev.append(min(uniq_days / days_prev_monthly[m] * 100, 100.0))
         else:
-            attendance_all.append(0.0)
+            attendance_prev.append(0.0)
 
-        if m in dts_this_year_monthly:
+        if m in curr_unique_by_month and days_this_year_monthly.get(m, 0) > 0:
+            uniq_days = len({d.date() for d in curr_unique_by_month[m]})
             attendance_this_year.append(
-                len(dts_this_year_monthly[m]) / days_this_year_monthly[m] * 100
+                min(uniq_days / days_this_year_monthly[m] * 100, 100.0)
             )
         else:
             attendance_this_year.append(0.0)
 
-    return attendance_all, attendance_this_year
+    return attendance_prev, attendance_this_year
 
 
 def get_days_monthly(
